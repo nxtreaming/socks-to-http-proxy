@@ -1,7 +1,7 @@
 use crate::domain::validate_domain_pattern;
 use clap::{value_parser, Args, Parser};
 use std::collections::HashSet;
-use std::net::Ipv4Addr;
+use std::net::IpAddr;
 
 use clap::ValueEnum;
 
@@ -29,13 +29,13 @@ pub enum ListenMode {
 #[derive(Debug, Clone, Args)]
 pub struct Auths {
     /// Socks5 username (optional; not needed in --soax-sticky mode)
-    #[arg(short = 'u', long)]
+    #[arg(short = 'u', long, env = "SOCKS5_USER", hide_env_values = true)]
     pub username: Option<String>,
 
     /// Socks5/vendor password (-P)
     /// - SOAX mode: package_key
     /// - Connpnt mode: vendor password
-    #[arg(short = 'P', long)]
+    #[arg(short = 'P', long, env = "SOCKS5_PASSWORD", hide_env_values = true)]
     pub password: Option<String>,
 }
 
@@ -65,8 +65,13 @@ pub struct Cli {
     pub socks_port: Option<u16>,
 
     /// IP address to bind the server (applies to both HTTP and SOCKS listeners)
-    #[arg(long, default_value = "0.0.0.0")]
-    pub listen_ip: Ipv4Addr,
+    #[arg(long, default_value = "127.0.0.1")]
+    pub listen_ip: IpAddr,
+
+    /// Run in the background (Unix only)
+    #[cfg(unix)]
+    #[arg(short, long)]
+    pub detached: bool,
 
     /// SOCKS5 authentication credentials for upstream server (single-provider mode)
     #[command(flatten)]
@@ -406,6 +411,7 @@ pub struct ProxyConfig {
     pub socks_auth1: Option<crate::auth::Auth>,
     pub socks_auth2: Option<crate::auth::Auth>,
     pub socks_in_auth: Option<crate::auth::Auth>,
+    pub management_enabled: bool,
     pub stats_dir: Option<String>,
     pub stats_interval: u64,
     /// Direct URL to an old instance's GET /stats (host should be the old IP)
@@ -651,6 +657,7 @@ impl ProxyConfig {
             socks_auth1,
             socks_auth2,
             socks_in_auth,
+            management_enabled: true,
             stats_dir: args.stats_dir.clone(),
             stats_interval: args.stats_interval,
             stats_sync_from: args.stats_sync_from.clone(),
@@ -667,6 +674,20 @@ mod tests {
     use super::{Cli, ProxyConfig, SoaxSettings};
     use clap::Parser;
     use std::collections::HashSet;
+
+    #[tokio::test]
+    async fn listeners_default_to_loopback_and_accept_ipv6() {
+        for (args, ip) in [
+            (vec!["sthp"], "127.0.0.1"),
+            (vec!["sthp", "--listen-ip", "::1"], "::1"),
+            (vec!["sthp", "--listen-ip", "0.0.0.0"], "0.0.0.0"),
+        ] {
+            let cli = Cli::try_parse_from(args.into_iter().chain(["--socks-port", "1081"])).unwrap();
+            let cfg = ProxyConfig::from_cli(cli).await.unwrap();
+            assert_eq!(cfg.listen_addr.ip().to_string(), ip);
+            assert_eq!(cfg.socks_listen_addr.unwrap().ip(), cfg.listen_addr.ip());
+        }
+    }
 
     fn base_settings() -> SoaxSettings {
         SoaxSettings {

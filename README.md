@@ -25,7 +25,22 @@ Follow these instructions to compile
 sthp -p 8080 -s 127.0.0.1:1080
 ```
 
-This will create proxy server on 8080 and use localhost:1080 as a Socks5 Proxy
+This starts an HTTP proxy on `127.0.0.1:8080` with a SOCKS5 upstream at `127.0.0.1:1080`.
+
+> [!WARNING]
+> Both listeners now default to `127.0.0.1`. If remote clients used the previous default of `0.0.0.0`, set `--listen-ip` explicitly to the desired interface address. Use `--listen-ip 0.0.0.0` for all IPv4 interfaces or `--listen-ip ::1` for IPv6 loopback. Restrict access before exposing the proxy to a network.
+
+You can also specify an upstream hostname.
+
+```bash
+sthp -p 8080 -s proxy.example.com:1080
+```
+
+Use `host:port` without a `socks://` or `socks5h://` prefix. The local machine resolves the upstream hostname. The SOCKS5 server resolves destination hostnames.
+
+Set `SOCKS5_USER` and `SOCKS5_PASSWORD` to supply upstream credentials. Explicit `--username` and `--password` arguments override the corresponding environment variables. For inbound HTTP authentication, use `--http-basic`.
+
+On Unix, `-d` or `--detached` runs the proxy in the background. Relative statistics paths still resolve from the directory where you started the proxy.
 
 See "Advanced Usage Examples" below for authentication and domain whitelist configurations.
 
@@ -134,9 +149,10 @@ Usage: sthp [OPTIONS]
 
 Options:
   -p, --port <PORT>                        Port where HTTP proxy should listen [default: 8080]
-      --listen-ip <LISTEN_IP>              [default: 0.0.0.0]
-  -u, --username <USERNAME>                Socks5 username
-  -P, --password <PASSWORD>                Socks5/vendor password (-P): SOAX=package_key; Connpnt=vendor password
+      --listen-ip <LISTEN_IP>              IPv4 or IPv6 address [default: 127.0.0.1]
+  -d, --detached                           Run in the background (Unix only)
+  -u, --username <USERNAME>                SOCKS5 username [env: SOCKS5_USER]
+  -P, --password <PASSWORD>                SOCKS5 or vendor password [env: SOCKS5_PASSWORD]
       --http-basic <USER:PASSWD>           HTTP Basic Auth
       --mode <http|socks>                   Listen mode [default: http]
       --http-port <PORT>                    HTTP listen port (overrides -p/--port)
